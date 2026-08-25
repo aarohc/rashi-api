@@ -5,6 +5,7 @@
 
 const vedicAstrology = require('vedic-astrology');
 const swisseph = require('swisseph-v2');
+const { nakshatraFromLongitude } = require('./nakshatraUtils');
 
 const RASHI_TO_NUMBER = {
   Ar: 1,
@@ -93,70 +94,85 @@ function computeFullRashiData(normalizedDate, time, lat, lng, timezone) {
   const neptuneData = calculateOuterPlanet(8, normalizedDate, time, timezone);
   const plutoData = calculateOuterPlanet(9, normalizedDate, time, timezone);
 
+  const nakOf = (longitude) => nakshatraFromLongitude(longitude).index;
+
   const rashiData = {
     Ascendant: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.La.rashi] || 0,
       isRetro: String(birthChart.meta.La.isRetrograde || false),
+      nakshatra: nakOf(lagnaLongitude),
     },
     Sun: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Su.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Su.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Su.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Su.longitude),
     },
     Moon: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Mo.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Mo.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Mo.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Mo.longitude),
     },
     Mars: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Ma.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Ma.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Ma.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Ma.longitude),
     },
     Mercury: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Me.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Me.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Me.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Me.longitude),
     },
     Jupiter: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Ju.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Ju.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Ju.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Ju.longitude),
     },
     Venus: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Ve.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Ve.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Ve.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Ve.longitude),
     },
     Saturn: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Sa.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Sa.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Sa.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Sa.longitude),
     },
     Rahu: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Ra.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Ra.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Ra.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Ra.longitude),
     },
     Ketu: {
       current_sign: RASHI_TO_NUMBER[birthChart.meta.Ke.rashi] || 0,
       house_number: calculateHouseNumber(birthChart.meta.Ke.longitude, lagnaLongitude),
       isRetro: String(birthChart.meta.Ke.isRetrograde || false),
+      nakshatra: nakOf(birthChart.meta.Ke.longitude),
     },
     Uranus: {
       current_sign: uranusData.current_sign,
       house_number: calculateHouseNumber(uranusData.longitude, lagnaLongitude),
       isRetro: uranusData.isRetro,
+      nakshatra: nakOf(uranusData.longitude),
     },
     Neptune: {
       current_sign: neptuneData.current_sign,
       house_number: calculateHouseNumber(neptuneData.longitude, lagnaLongitude),
       isRetro: neptuneData.isRetro,
+      nakshatra: nakOf(neptuneData.longitude),
     },
     Pluto: {
       current_sign: plutoData.current_sign,
       house_number: calculateHouseNumber(plutoData.longitude, lagnaLongitude),
       isRetro: plutoData.isRetro,
+      nakshatra: nakOf(plutoData.longitude),
     },
   };
 

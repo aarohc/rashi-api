@@ -1,4 +1,5 @@
 const vedicAstrology = require('vedic-astrology');
+const { nakshatraFromLongitude } = require('./nakshatraUtils');
 
 // Standard Vimshottari dasha sequence (in years)
 const VIMSHOTTARI_DASHAS = [
@@ -12,39 +13,6 @@ const VIMSHOTTARI_DASHAS = [
   { lord: 'Saturn', years: 19 },
   { lord: 'Mercury', years: 17 }
 ];
-
-// 27 Nakshatras in order with their lords (Vimshottari)
-const NAKSHATRAS = [
-  { name: 'Ashwini', lord: 'Ketu' },
-  { name: 'Bharani', lord: 'Venus' },
-  { name: 'Krittika', lord: 'Sun' },
-  { name: 'Rohini', lord: 'Moon' },
-  { name: 'Mrigashirsha', lord: 'Mars' },
-  { name: 'Ardra', lord: 'Rahu' },
-  { name: 'Punarvasu', lord: 'Jupiter' },
-  { name: 'Pushya', lord: 'Saturn' },
-  { name: 'Ashlesha', lord: 'Mercury' },
-  { name: 'Magha', lord: 'Ketu' },
-  { name: 'Purva Phalguni', lord: 'Venus' },
-  { name: 'Uttara Phalguni', lord: 'Sun' },
-  { name: 'Hasta', lord: 'Moon' },
-  { name: 'Chitra', lord: 'Mars' },
-  { name: 'Swati', lord: 'Rahu' },
-  { name: 'Vishakha', lord: 'Jupiter' },
-  { name: 'Anuradha', lord: 'Saturn' },
-  { name: 'Jyeshtha', lord: 'Mercury' },
-  { name: 'Mula', lord: 'Ketu' },
-  { name: 'Purva Ashadha', lord: 'Venus' },
-  { name: 'Uttara Ashadha', lord: 'Sun' },
-  { name: 'Shravana', lord: 'Moon' },
-  { name: 'Dhanishta', lord: 'Mars' },
-  { name: 'Shatabhisha', lord: 'Rahu' },
-  { name: 'Purva Bhadrapada', lord: 'Jupiter' },
-  { name: 'Uttara Bhadrapada', lord: 'Saturn' },
-  { name: 'Revati', lord: 'Mercury' }
-];
-
-const NAKSHATRA_SPAN = 360 / 27; // 13°20'
 
 /**
  * Convert a local birth date/time and timezone to a JS Date in UTC
@@ -90,13 +58,7 @@ function generateVimshottariDasha(
     timezone
   );
   const moonLong = birthChart.meta.Mo.longitude; // sidereal longitude 0-360
-
-  // Determine nakshatra index and fraction elapsed
-  const nakIndex = Math.floor(moonLong / NAKSHATRA_SPAN); // 0-26
-  const nakStart = nakIndex * NAKSHATRA_SPAN;
-  const fractionElapsed = (moonLong - nakStart) / NAKSHATRA_SPAN; // 0-1
-
-  const nakshatra = NAKSHATRAS[nakIndex];
+  const nakshatra = nakshatraFromLongitude(moonLong);
   const startLordIndex = VIMSHOTTARI_DASHAS.findIndex(
     (d) => d.lord === nakshatra.lord
   );
@@ -108,7 +70,7 @@ function generateVimshottariDasha(
 
   // Remaining years in current (birth) Maha Dasha
   const currentDasha = VIMSHOTTARI_DASHAS[startLordIndex];
-  const remainingYearsCurrent = currentDasha.years * (1 - fractionElapsed);
+  const remainingYearsCurrent = currentDasha.years * (1 - nakshatra.fractionElapsed);
 
   const startDateUtc = toUtcDate(normalizedDate, time, timezone);
 
@@ -160,10 +122,11 @@ function generateVimshottariDasha(
 
   return {
     nakshatra: {
-      index: nakIndex + 1,
+      index: nakshatra.index,
       name: nakshatra.name,
       lord: nakshatra.lord,
-      fractionElapsed
+      pada: nakshatra.pada,
+      fractionElapsed: nakshatra.fractionElapsed,
     },
     mahaDashas,
     antarDashasByMaha
@@ -330,8 +293,7 @@ function getMuddaDashaForYear(normalizedDate, time, lat, lng, timezone, year) {
     timezone
   );
   const moonLong = birthChart.meta.Mo.longitude;
-  const nakIndex = Math.floor(moonLong / NAKSHATRA_SPAN);
-  const nakshatra = NAKSHATRAS[nakIndex];
+  const nakshatra = nakshatraFromLongitude(moonLong);
   const birthLordIndex = VIMSHOTTARI_DASHAS.findIndex((d) => d.lord === nakshatra.lord);
   if (birthLordIndex === -1) {
     throw new Error(

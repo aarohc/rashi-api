@@ -70,20 +70,27 @@ describe('Rashi API Server', () => {
       expect(typeof data.Ascendant.current_sign).toBe('number');
       expect(typeof data.Ascendant.isRetro).toBe('string');
 
-      // Verify planets have current_sign, house_number, and isRetro
+      // Verify planets have current_sign, house_number, isRetro, and nakshatra (1–27)
       const planets = ['Sun', 'Moon', 'Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn', 'Rahu', 'Ketu'];
       planets.forEach(planet => {
         expect(data[planet]).toHaveProperty('current_sign');
         expect(data[planet]).toHaveProperty('house_number');
         expect(data[planet]).toHaveProperty('isRetro');
+        expect(data[planet]).toHaveProperty('nakshatra');
         expect(typeof data[planet].current_sign).toBe('number');
         expect(typeof data[planet].house_number).toBe('number');
         expect(typeof data[planet].isRetro).toBe('string');
+        expect(typeof data[planet].nakshatra).toBe('number');
         expect(data[planet].current_sign).toBeGreaterThanOrEqual(1);
         expect(data[planet].current_sign).toBeLessThanOrEqual(12);
         expect(data[planet].house_number).toBeGreaterThanOrEqual(1);
         expect(data[planet].house_number).toBeLessThanOrEqual(12);
+        expect(data[planet].nakshatra).toBeGreaterThanOrEqual(1);
+        expect(data[planet].nakshatra).toBeLessThanOrEqual(27);
       });
+      expect(data.Ascendant).toHaveProperty('nakshatra');
+      expect(data.Ascendant.nakshatra).toBeGreaterThanOrEqual(1);
+      expect(data.Ascendant.nakshatra).toBeLessThanOrEqual(27);
 
       // Verify against expected values from rashi.json
       expect(data.Ascendant.current_sign).toBe(12); // Pisces

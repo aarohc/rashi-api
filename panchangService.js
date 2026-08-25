@@ -20,71 +20,12 @@ const {
   nextSunriseAfter,
 } = require('./solarDayService');
 const { computeChoghadiya, PLANET_CYCLE, WEEKDAY_START_INDEX } = require('./choghadiyaService');
+const { nakshatraFromLongitude: nakshatraFromLongitudeShared } = require('./nakshatraUtils');
 
 /** 1-based segment index (of 8 daytime parts from sunrise) for Sun=0 … Sat=6 */
 const RAHU_KAAL_SEGMENT = { 0: 8, 1: 2, 2: 7, 3: 5, 4: 6, 5: 4, 6: 3 };
 const YAMAGANDA_SEGMENT = { 0: 5, 1: 4, 2: 3, 3: 2, 4: 1, 5: 7, 6: 6 };
 const GULIKA_SEGMENT = { 0: 6, 1: 3, 2: 2, 3: 1, 4: 7, 5: 5, 6: 4 };
-
-const NAKSHATRA_NAMES = [
-  'Ashwini',
-  'Bharani',
-  'Krittika',
-  'Rohini',
-  'Mrigashirsha',
-  'Ardra',
-  'Punarvasu',
-  'Pushya',
-  'Ashlesha',
-  'Magha',
-  'Purva Phalguni',
-  'Uttara Phalguni',
-  'Hasta',
-  'Chitra',
-  'Swati',
-  'Vishakha',
-  'Anuradha',
-  'Jyeshtha',
-  'Mula',
-  'Purva Ashadha',
-  'Uttara Ashadha',
-  'Shravana',
-  'Dhanishta',
-  'Shatabhisha',
-  'Purva Bhadrapada',
-  'Uttara Bhadrapada',
-  'Revati',
-];
-
-const NAKSHATRA_LORDS = [
-  'Ketu',
-  'Venus',
-  'Sun',
-  'Moon',
-  'Mars',
-  'Rahu',
-  'Jupiter',
-  'Saturn',
-  'Mercury',
-  'Ketu',
-  'Venus',
-  'Sun',
-  'Moon',
-  'Mars',
-  'Rahu',
-  'Jupiter',
-  'Saturn',
-  'Mercury',
-  'Ketu',
-  'Venus',
-  'Sun',
-  'Moon',
-  'Mars',
-  'Rahu',
-  'Jupiter',
-  'Saturn',
-  'Mercury',
-];
 
 const TITHI_NAMES = [
   'Pratipada',
@@ -150,14 +91,14 @@ const YOGA_NAMES = [
   'Vaidhriti',
 ];
 
+/** Panchang limbs keep 0-based nakshatra index for existing API consumers. */
 function nakshatraFromLongitude(longitude) {
-  const span = 360 / 27;
-  const idx = Math.floor(longitude / span) % 27;
+  const nak = nakshatraFromLongitudeShared(longitude);
   return {
-    index: idx,
-    name: NAKSHATRA_NAMES[idx],
-    lord: NAKSHATRA_LORDS[idx],
-    fractionInNakshatra: (longitude - idx * span) / span,
+    index: nak.index - 1,
+    name: nak.name,
+    lord: nak.lord,
+    fractionInNakshatra: nak.fractionElapsed,
   };
 }
 

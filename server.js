@@ -579,6 +579,9 @@ app.post('/api/panchang', (req, res) => {
  *                         lord:
  *                           type: string
  *                           example: "Saturn"
+ *                         pada:
+ *                           type: integer
+ *                           example: 2
  *                         fractionElapsed:
  *                           type: number
  *                           format: float
