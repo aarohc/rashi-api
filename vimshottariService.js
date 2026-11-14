@@ -39,6 +39,72 @@ function addYears(date, years) {
 }
 
 /**
+ * Antardashas inside one Mahadasha.
+ * Sequence always starts with the Mahadasha lord, then follows Vimshottari order.
+ * Lengths use the FULL mahadasha years: antar = fullMahaYears * (lordYears / 120).
+ * When `fractionElapsedAtStart` > 0 (birth balance), only the unelapsed tail is emitted
+ * (partial current antar + remaining full antars) — not a compressed set of all nine.
+ */
+function buildAntardashasForMaha({
+  mahaLord,
+  mahaLordIndex,
+  fullMahaYears,
+  dashaStart,
+  dashaEnd,
+  fractionElapsedAtStart = 0,
+}) {
+  const elapsedYears = fullMahaYears * Math.min(1, Math.max(0, fractionElapsedAtStart));
+  const antars = [];
+  let cursorYears = 0;
+  let antarStart = dashaStart;
+
+  for (let i = 0; i < VIMSHOTTARI_DASHAS.length; i++) {
+    const antarLordInfo =
+      VIMSHOTTARI_DASHAS[(mahaLordIndex + i) % VIMSHOTTARI_DASHAS.length];
+    const fullAntarYears = fullMahaYears * (antarLordInfo.years / 120);
+    const antarEndYears = cursorYears + fullAntarYears;
+
+    if (antarEndYears <= elapsedYears) {
+      cursorYears = antarEndYears;
+      continue;
+    }
+
+    const overlapStartYears = Math.max(elapsedYears, cursorYears);
+    const remainingYears = antarEndYears - overlapStartYears;
+    if (remainingYears <= 0) {
+      cursorYears = antarEndYears;
+      continue;
+    }
+
+    const isLastPossible = i === VIMSHOTTARI_DASHAS.length - 1;
+    let antarEnd = addYears(antarStart, remainingYears);
+    if (isLastPossible || antarEnd > dashaEnd) {
+      antarEnd = dashaEnd;
+    }
+
+    const years =
+      (antarEnd.getTime() - antarStart.getTime()) /
+      (365.25 * 24 * 60 * 60 * 1000);
+
+    if (antarStart < antarEnd) {
+      antars.push({
+        mahaLord,
+        antarLord: antarLordInfo.lord,
+        start: antarStart.toISOString(),
+        end: antarEnd.toISOString(),
+        years,
+      });
+    }
+
+    antarStart = antarEnd;
+    cursorYears = antarEndYears;
+    if (antarStart.getTime() >= dashaEnd.getTime()) break;
+  }
+
+  return antars;
+}
+
+/**
  * Generate Vimshottari Maha + Antar dasha schedule (approximate, standard rules)
  */
 function generateVimshottariDasha(
@@ -84,7 +150,8 @@ function generateVimshottariDasha(
 
   while (totalYears < maxYears) {
     const dashaInfo = VIMSHOTTARI_DASHAS[index];
-    const dashaYears = first ? remainingYearsCurrent : dashaInfo.years;
+    const fullMahaYears = dashaInfo.years;
+    const dashaYears = first ? remainingYearsCurrent : fullMahaYears;
     const dashaStart = currentStart;
     const dashaEnd = addYears(dashaStart, dashaYears);
 
@@ -95,24 +162,16 @@ function generateVimshottariDasha(
       years: dashaYears
     });
 
-    // Antar dashas inside this Maha Dasha
-    const antars = [];
-    let antarStart = dashaStart;
-    for (let i = 0; i < VIMSHOTTARI_DASHAS.length; i++) {
-      const antarLordInfo =
-        VIMSHOTTARI_DASHAS[(startLordIndex + i) % VIMSHOTTARI_DASHAS.length];
-      const antarYears = dashaYears * (antarLordInfo.years / 120); // standard proportion
-      const antarEnd = addYears(antarStart, antarYears);
-      antars.push({
+    antarDashasByMaha.push(
+      buildAntardashasForMaha({
         mahaLord: dashaInfo.lord,
-        antarLord: antarLordInfo.lord,
-        start: antarStart.toISOString(),
-        end: antarEnd.toISOString(),
-        years: antarYears
-      });
-      antarStart = antarEnd;
-    }
-    antarDashasByMaha.push(antars);
+        mahaLordIndex: index,
+        fullMahaYears,
+        dashaStart,
+        dashaEnd,
+        fractionElapsedAtStart: first ? nakshatra.fractionElapsed : 0,
+      })
+    );
 
     totalYears += dashaYears;
     currentStart = dashaEnd;
