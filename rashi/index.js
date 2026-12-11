@@ -81,7 +81,7 @@ module.exports = async function (context, req) {
         const jd = swisseph.swe_julday(year, month, utcDay, utcHours + minutes/60 + seconds/3600, 1);
         swisseph.swe_set_sid_mode(1);
         const ayanamsha = swisseph.swe_get_ayanamsa_ut(jd);
-        const result = swisseph.swe_calc_ut(jd, planetNum, 0);
+        const result = swisseph.swe_calc_ut(jd, planetNum, swisseph.SEFLG_SPEED);
         const tropicalLong = result.longitude;
         const siderealLong = tropicalLong - ayanamsha;
         const normalizedLong = siderealLong < 0 ? siderealLong + 360 : siderealLong;

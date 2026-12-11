@@ -53,7 +53,7 @@ function calculateOuterPlanet(planetNum, normalizedDate, time, timezone) {
     );
     swisseph.swe_set_sid_mode(1);
     const ayanamsha = swisseph.swe_get_ayanamsa_ut(jd);
-    const result = swisseph.swe_calc_ut(jd, planetNum, 0);
+    const result = swisseph.swe_calc_ut(jd, planetNum, swisseph.SEFLG_SPEED);
     const tropicalLong = result.longitude;
     const siderealLong = tropicalLong - ayanamsha;
     const normalizedLong = siderealLong < 0 ? siderealLong + 360 : siderealLong;

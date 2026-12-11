@@ -106,7 +106,7 @@ function tithiFromElongation(elongDeg) {
   const t = Math.floor(elongDeg / 12);
   const paksha = t < 15 ? 'Shukla' : 'Krishna';
   const indexInPaksha = t < 15 ? t : t - 15;
-  const name = TITHI_NAMES[indexInPaksha];
+  const name = TITHI_NAMES[t];
   const number = indexInPaksha + 1;
   return { index: t, number, name, paksha, fractionInTithi: (elongDeg - t * 12) / 12 };
 }
@@ -292,4 +292,5 @@ module.exports = {
   PLANET_CYCLE,
   WEEKDAY_START_INDEX,
   karanaFromElongation,
+  tithiFromElongation,
 };
