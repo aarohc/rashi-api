@@ -221,12 +221,94 @@ function angularSeparationDeg(degA, degB) {
   return diff > 180 ? 360 - diff : diff;
 }
 
-function isPlanetCombustInRashi(rashiData, planet, orb = 14) {
-  if (typeof rashiData[planet]?.isCombust === 'boolean') {
+const COMBUSTION_ORB_DEG = {
+  Moon: { direct: 12, retro: 12 },
+  Mars: { direct: 17, retro: 17 },
+  Mercury: { direct: 14, retro: 12 },
+  Jupiter: { direct: 11, retro: 11 },
+  Venus: { direct: 10, retro: 8 },
+  Saturn: { direct: 15, retro: 15 },
+};
+
+function isPlanetRetroInRashi(rashiData, planet) {
+  const entry = rashiData?.[planet];
+  if (!entry) return false;
+  if (entry.isRetrograde === true) return true;
+  if (typeof entry.isRetro === 'boolean') return entry.isRetro;
+  if (typeof entry.isRetro === 'string') return entry.isRetro.trim().toLowerCase() === 'true';
+  return false;
+}
+
+function combustionOrbForPlanet(rashiData, planet) {
+  const cfg = COMBUSTION_ORB_DEG[planet];
+  if (!cfg) return null;
+  return isPlanetRetroInRashi(rashiData, planet) ? cfg.retro : cfg.direct;
+}
+
+function isPlanetCombustInRashi(rashiData, planet, orbOverride = null) {
+  if (planet === 'Sun' || planet === 'Rahu' || planet === 'Ketu') return false;
+  if (typeof rashiData?.[planet]?.isCombust === 'boolean') {
     return rashiData[planet].isCombust;
   }
+  const orb = orbOverride ?? combustionOrbForPlanet(rashiData, planet) ?? 14;
   const sep = angularSeparationDeg(planetDegree(rashiData, planet), planetDegree(rashiData, 'Sun'));
   return sep != null ? sep <= orb : false;
+}
+
+/**
+ * Evaluate classical strength & affliction modifiers (dusthana placement, combustion, debilitation)
+ * across the forming planets of an active yoga.
+ */
+function evaluateYogaStrength(rashiData, referenceData, formingPlanets = []) {
+  const planets = [...new Set(formingPlanets.filter(Boolean))];
+  const modifiers = [];
+
+  for (const p of planets) {
+    const h = planetHouse(rashiData, p);
+    if (isDusthanaHouse(h)) {
+      modifiers.push(`${p} placed in dusthana house ${h}`);
+    }
+    if (p !== 'Sun' && isPlanetCombustInRashi(rashiData, p)) {
+      modifiers.push(`${p} combust`);
+    }
+    const debSign = referenceData?.debilitation?.[p];
+    const pSign = planetSign(rashiData, p);
+    if (debSign && pSign === debSign) {
+      modifiers.push(`${p} debilitated`);
+    }
+  }
+
+  const allInDusthana =
+    planets.length >= 2 && planets.every((p) => isDusthanaHouse(planetHouse(rashiData, p)));
+  const strength =
+    modifiers.length >= 2 || allInDusthana
+      ? 'weakened'
+      : modifiers.length === 1
+        ? 'moderate'
+        : 'strong';
+
+  return {
+    status: 'active',
+    isEffective: true,
+    strength,
+    ...(modifiers.length ? { modifiers } : {}),
+  };
+}
+
+function applyYogaStrengthEvaluation(yoga, rashiData, referenceData) {
+  const evalRes = evaluateYogaStrength(rashiData, referenceData, yoga.formingPlanets || []);
+  const modifierSuffix =
+    evalRes.modifiers && evalRes.modifiers.length > 0
+      ? ` — ${evalRes.strength} (${evalRes.modifiers.join('; ')})`
+      : '';
+  return {
+    ...yoga,
+    status: evalRes.status,
+    isEffective: evalRes.isEffective,
+    strength: evalRes.strength,
+    ...(evalRes.modifiers ? { modifiers: evalRes.modifiers } : {}),
+    formingDetails: `${yoga.formingDetails || ''}${modifierSuffix}`.trim(),
+  };
 }
 
 function detectLunarYogas(rashiData, aspectData, referenceData) {
@@ -267,18 +349,22 @@ function detectLunarYogas(rashiData, aspectData, referenceData) {
     });
   }
   if (planetSign(rashiData, 'Moon') === planetSign(rashiData, 'Mars')) {
-    out.push({
-      name: 'Chandra-Mangal',
-      sanskritName: 'चन्द्रमंगल',
-      category: 'Lunar',
-      nature: 'benefic',
-      rarity: 'common',
-      status: 'active',
-      isEffective: true,
-      formingPlanets: ['Moon', 'Mars'],
-      formingDetails: 'Moon and Mars in the same sign',
-      isPresent: true,
-    });
+    out.push(
+      applyYogaStrengthEvaluation(
+        {
+          name: 'Chandra-Mangal',
+          sanskritName: 'चन्द्रमंगल',
+          category: 'Lunar',
+          nature: 'benefic',
+          rarity: 'common',
+          formingPlanets: ['Moon', 'Mars'],
+          formingDetails: 'Moon and Mars in the same sign',
+          isPresent: true,
+        },
+        rashiData,
+        referenceData
+      )
+    );
   }
   if (has2) {
     out.push({
@@ -503,7 +589,9 @@ function detectRajaYogas(rashiData, referenceData, aspectData) {
       });
     }
   }
-  return dedupeRajaYogas(out);
+  return dedupeRajaYogas(out).map((y) =>
+    applyYogaStrengthEvaluation(y, rashiData, referenceData)
+  );
 }
 
 function detectDhanaYogas(rashiData, referenceData, aspectData) {
@@ -549,7 +637,9 @@ function detectDhanaYogas(rashiData, referenceData, aspectData) {
   if (houseLords[2]) addPair(1, 2, L1, houseLords[2], 'Lakshmi Yoga');
   if (houseLords[11]) addPair(1, 11, L1, houseLords[11], 'Lakshmi Yoga');
 
-  return dedupeDhanaYogas(out);
+  return dedupeDhanaYogas(out).map((y) =>
+    applyYogaStrengthEvaluation(y, rashiData, referenceData)
+  );
 }
 
 function detectKalaSarpa(rashiData) {
@@ -634,23 +724,27 @@ function detectVipareetaRaja(rashiData, referenceData) {
   return out;
 }
 
-function detectSaraswati(rashiData) {
+function detectSaraswati(rashiData, referenceData) {
   const allowed = new Set([1, 2, 4, 5, 7, 9, 10]);
   const ju = planetHouse(rashiData, 'Jupiter');
   const ve = planetHouse(rashiData, 'Venus');
   const me = planetHouse(rashiData, 'Mercury');
   if (allowed.has(ju) && allowed.has(ve) && allowed.has(me)) {
     return [
-      {
-        name: 'Saraswati Yoga',
-        sanskritName: 'सरस्वती योग',
-        category: 'Special',
-        nature: 'benefic',
-        rarity: 'rare',
-        formingPlanets: ['Jupiter', 'Venus', 'Mercury'],
-        formingDetails: `Jupiter (H${ju}), Venus (H${ve}), Mercury (H${me}) in Kendra/Trikona/2nd from Lagna`,
-        isPresent: true,
-      },
+      applyYogaStrengthEvaluation(
+        {
+          name: 'Saraswati Yoga',
+          sanskritName: 'सरस्वती योग',
+          category: 'Special',
+          nature: 'benefic',
+          rarity: 'rare',
+          formingPlanets: ['Jupiter', 'Venus', 'Mercury'],
+          formingDetails: `Jupiter (H${ju}), Venus (H${ve}), Mercury (H${me}) in Kendra/Trikona/2nd from Lagna`,
+          isPresent: true,
+        },
+        rashiData,
+        referenceData
+      ),
     ];
   }
   return [];
@@ -721,7 +815,7 @@ function detectSpecialYogas(rashiData, referenceData, aspectData) {
   if (ks) out.push(ks);
   out.push(...detectNeechabhanga(rashiData, referenceData, aspectData));
   out.push(...detectVipareetaRaja(rashiData, referenceData));
-  out.push(...detectSaraswati(rashiData));
+  out.push(...detectSaraswati(rashiData, referenceData));
   return out;
 }
 

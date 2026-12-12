@@ -213,4 +213,47 @@ describe('Yoga cancellations (Bhanga), combustion weakening, and degree Kala Sar
     const { yogas } = evaluateAllYogas(rashi);
     expect(yogas.some((y) => y.name === 'Kala Sarpa')).toBe(false);
   });
+
+  it('grades Mercury-Jupiter Raja Yoga in H6 with Mercury combust as weakened, and clean Raja Yoga as strong', () => {
+    // Pisces Lagna (gaurangesai shape): Mercury (rules H4/H7) & Jupiter (rules H1/H10) both in H6 Leo, Mercury combust
+    const weakenedRashi = baseRashi({
+      Ascendant: { current_sign: 12, isRetro: 'false' },
+      Sun: { current_sign: 5, house_number: 6, fullDegree: 138.85, isRetro: 'false', isCombust: false },
+      Moon: { current_sign: 11, house_number: 12, fullDegree: 306.46, isRetro: 'false' },
+      Mars: { current_sign: 3, house_number: 4, fullDegree: 84.57, isRetro: 'false' },
+      Mercury: { current_sign: 5, house_number: 6, fullDegree: 131.62, isRetro: 'false', isCombust: true },
+      Jupiter: { current_sign: 5, house_number: 6, fullDegree: 121.51, isRetro: 'false', isCombust: false },
+      Venus: { current_sign: 5, house_number: 6, fullDegree: 141.87, isRetro: 'false', isCombust: true },
+      Saturn: { current_sign: 5, house_number: 6, fullDegree: 143.06, isRetro: 'false', isCombust: true },
+    });
+    const { yogas: weakYogas } = evaluateAllYogas(weakenedRashi);
+    const meJuRaja = weakYogas.find(
+      (y) => y.name === 'Raja Yoga' && y.formingPlanets.includes('Mercury') && y.formingPlanets.includes('Jupiter')
+    );
+    expect(meJuRaja).toBeDefined();
+    expect(meJuRaja.status).toBe('active');
+    expect(meJuRaja.isEffective).toBe(true);
+    expect(meJuRaja.strength).toBe('weakened');
+    expect(meJuRaja.modifiers.some((m) => /dusthana house 6/i.test(m))).toBe(true);
+    expect(meJuRaja.modifiers.some((m) => /Mercury combust/i.test(m))).toBe(true);
+    expect(meJuRaja.formingDetails).toMatch(/weakened/i);
+
+    // Clean Raja Yoga: Gemini Lagna, Mercury & Venus in H5 Libra, neither combust nor debilitated
+    const cleanRashi = baseRashi({
+      Ascendant: { current_sign: 3, isRetro: 'false' },
+      Sun: { current_sign: 1, house_number: 11, fullDegree: 15, isRetro: 'false' },
+      Mercury: { current_sign: 7, house_number: 5, fullDegree: 195, isRetro: 'false', isCombust: false },
+      Venus: { current_sign: 7, house_number: 5, fullDegree: 198, isRetro: 'false', isCombust: false },
+    });
+    const aspectData = calculatePlanetAspects(cleanRashi);
+    const cleanRajas = detectRajaYogas(cleanRashi, ref, aspectData);
+    const meVeRaja = cleanRajas.find(
+      (y) => y.name === 'Raja Yoga' && y.kendraLord === 'Mercury' && y.trikonaLord === 'Venus'
+    );
+    expect(meVeRaja).toBeDefined();
+    expect(meVeRaja.status).toBe('active');
+    expect(meVeRaja.isEffective).toBe(true);
+    expect(meVeRaja.strength).toBe('strong');
+    expect(meVeRaja.modifiers).toBeUndefined();
+  });
 });
