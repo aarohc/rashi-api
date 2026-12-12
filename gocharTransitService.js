@@ -5,6 +5,7 @@
 
 const vedicAstrology = require('vedic-astrology');
 const { norm360, signFromLongitude, wholeSignHouseNumber } = require('./chartComputer');
+const { computeAshtakavarga } = require('./ashtakavargaService');
 
 const SIGN_NAMES = {
   1: 'Aries',
@@ -87,6 +88,18 @@ function computeGocharTransits(params) {
   const natalAscSign = signFromLongitude(natal.meta.La.longitude);
   const natalMoonSign = signFromLongitude(natal.meta.Mo.longitude);
 
+  const natalRashiForAv = {
+    Ascendant: { current_sign: natalAscSign },
+    Sun: { current_sign: signFromLongitude(natal.meta.Su.longitude) },
+    Moon: { current_sign: natalMoonSign },
+    Mars: { current_sign: signFromLongitude(natal.meta.Ma.longitude) },
+    Mercury: { current_sign: signFromLongitude(natal.meta.Me.longitude) },
+    Jupiter: { current_sign: signFromLongitude(natal.meta.Ju.longitude) },
+    Venus: { current_sign: signFromLongitude(natal.meta.Ve.longitude) },
+    Saturn: { current_sign: signFromLongitude(natal.meta.Sa.longitude) },
+  };
+  const ashtakavarga = computeAshtakavarga(natalRashiForAv);
+
   const startYmd = asOfDate ? String(asOfDate).slice(0, 10) : new Date().toISOString().slice(0, 10);
   const clampedMonths = Math.min(36, Math.max(1, Number(horizonMonths) || 18));
   const totalDays = Math.round(clampedMonths * 30.4375);
@@ -125,6 +138,11 @@ function computeGocharTransits(params) {
         const entersOn = findIngressDate(prevYmd, s.ymd, tp.key, sign, lat, lng, timezone);
         const hLagna = wholeSignHouseNumber(sign, natalAscSign);
         const hMoon = wholeSignHouseNumber(sign, natalMoonSign);
+        const ingSav = ashtakavarga.available ? ashtakavarga.savBySign[sign] : undefined;
+        const ingBav =
+          ashtakavarga.available && (tp.name === 'Jupiter' || tp.name === 'Saturn')
+            ? ashtakavarga.bavBySign[tp.name][sign]
+            : undefined;
         upcomingIngresses.push({
           sign,
           signName: SIGN_NAMES[sign],
@@ -134,11 +152,19 @@ function computeGocharTransits(params) {
             ? 'favorable'
             : 'mixed_or_challenging',
           entersOn,
+          ...(ingSav !== undefined ? { savBindus: ingSav } : {}),
+          ...(ingBav !== undefined ? { bavBindus: ingBav } : {}),
         });
         prevSign = sign;
       }
       prevYmd = s.ymd;
     }
+
+    const curSav = ashtakavarga.available ? ashtakavarga.savBySign[currentSign] : undefined;
+    const curBav =
+      ashtakavarga.available && (tp.name === 'Jupiter' || tp.name === 'Saturn')
+        ? ashtakavarga.bavBySign[tp.name][currentSign]
+        : undefined;
 
     transits[tp.name] = {
       planet: tp.name,
@@ -151,6 +177,8 @@ function computeGocharTransits(params) {
       houseFromMoon,
       classicalGocharTone: isFavorableFromMoon ? 'favorable' : 'mixed_or_challenging',
       favorableMoonHouses: tp.favorableFromMoon,
+      ...(curSav !== undefined ? { savBindus: curSav } : {}),
+      ...(curBav !== undefined ? { bavBindus: curBav } : {}),
       upcomingIngresses,
     };
   }
@@ -166,6 +194,15 @@ function computeGocharTransits(params) {
       houseSystem: 'whole_sign_lahiri',
     },
     transits,
+    ...(ashtakavarga.available
+      ? {
+          ashtakavarga: {
+            totalBindus: ashtakavarga.totalBindus,
+            savByHouse: ashtakavarga.savByHouse,
+            savBySign: ashtakavarga.savBySign,
+          },
+        }
+      : {}),
   };
 }
 

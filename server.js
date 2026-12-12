@@ -11,6 +11,7 @@ const { calculatePlanetAspects } = require('./aspectsService');
 const { computeFullRashiData } = require('./chartComputer');
 const { computeDivisionalCharts } = require('./divisionalChartService');
 const { computeGocharTransits } = require('./gocharTransitService');
+const { computeAshtakavarga } = require('./ashtakavargaService');
 const { evaluateAllYogas } = require('./yogaService');
 const { computeChoghadiya } = require('./choghadiyaService');
 const { computePanchangDay } = require('./panchangService');
@@ -1685,6 +1686,28 @@ app.post('/api/gochar-transits', (req, res) => {
   } catch (error) {
     console.error('Error computing gochar-transits:', error);
     return res.status(500).json({ error: 'Failed to compute gochar-transits' });
+  }
+});
+
+app.post('/api/ashtakavarga', (req, res) => {
+  const { date, time, lat, lng, timezone } = req.body;
+  if (!date || !time || lat === undefined || lng === undefined || timezone === undefined) {
+    return res.status(400).json({
+      error: 'Missing required fields: date (YYYY-MM-DD or DD-MM-YYYY), time (HH:MM:SS), lat, lng, timezone',
+    });
+  }
+  try {
+    const normalizedDate = normalizeDateToYmd(date);
+    const { rashiData } = computeFullRashiData(normalizedDate, time, lat, lng, timezone);
+    const data = computeAshtakavarga(rashiData);
+    return res.json({
+      success: true,
+      data,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Error computing ashtakavarga:', error);
+    return res.status(500).json({ error: 'Failed to compute ashtakavarga' });
   }
 });
 
