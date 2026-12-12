@@ -9,6 +9,8 @@ const { computeShaniMoonTransit, currentPhaseAt } = require('./shaniMoonTransitS
 const { computeCompatibility, computeClassicalCompatibility } = require('./compatibilityService');
 const { calculatePlanetAspects } = require('./aspectsService');
 const { computeFullRashiData } = require('./chartComputer');
+const { computeDivisionalCharts } = require('./divisionalChartService');
+const { computeGocharTransits } = require('./gocharTransitService');
 const { evaluateAllYogas } = require('./yogaService');
 const { computeChoghadiya } = require('./choghadiyaService');
 const { computePanchangDay } = require('./panchangService');
@@ -1630,6 +1632,59 @@ app.post('/api/shani-moon-transit', (req, res) => {
       return res.status(400).json({ error: msg });
     }
     return res.status(500).json({ error: 'Failed to compute shani-moon-transit', detail: msg });
+  }
+});
+
+app.post('/api/divisional-charts', (req, res) => {
+  const { date, time, lat, lng, timezone, includeHouses } = req.body;
+  if (!date || !time || lat === undefined || lng === undefined || timezone === undefined) {
+    return res.status(400).json({
+      error: 'Missing required fields: date (YYYY-MM-DD or DD-MM-YYYY), time (HH:MM:SS), lat, lng, timezone',
+    });
+  }
+  try {
+    const normalizedDate = normalizeDateToYmd(date);
+    const { rashiData } = computeFullRashiData(normalizedDate, time, lat, lng, timezone);
+    const data = computeDivisionalCharts(rashiData, {
+      includeHouses: includeHouses !== false,
+    });
+    return res.json({
+      success: true,
+      data,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Error computing divisional charts:', error);
+    return res.status(500).json({ error: 'Failed to compute divisional charts' });
+  }
+});
+
+app.post('/api/gochar-transits', (req, res) => {
+  const { date, time, lat, lng, timezone, asOfDate, horizonMonths } = req.body;
+  if (!date || !time || lat === undefined || lng === undefined || timezone === undefined) {
+    return res.status(400).json({
+      error: 'Missing required fields: date (YYYY-MM-DD or DD-MM-YYYY), time (HH:MM:SS), lat, lng, timezone',
+    });
+  }
+  try {
+    const normalizedDate = normalizeDateToYmd(date);
+    const data = computeGocharTransits({
+      date: normalizedDate,
+      time,
+      lat: Number(lat),
+      lng: Number(lng),
+      timezone: Number(timezone),
+      asOfDate,
+      horizonMonths,
+    });
+    return res.json({
+      success: true,
+      data,
+      timestamp: new Date().toISOString(),
+    });
+  } catch (error) {
+    console.error('Error computing gochar-transits:', error);
+    return res.status(500).json({ error: 'Failed to compute gochar-transits' });
   }
 });
 
