@@ -131,3 +131,86 @@ describe('dedupe Raja / Dhana (same lords, multiple house pairs)', () => {
     expect(keys.length).toBe(unique.size);
   });
 });
+
+describe('Yoga cancellations (Bhanga), combustion weakening, and degree Kala Sarpa', () => {
+  it('marks Kemadruma as cancelled when Gajakesari or Kendra/Jupiter cancellation applies, and excludes it from byNature.challenging', () => {
+    // 1979-09-05 Pisces Lagna: Moon in 11 (Aquarius), Jupiter in 5 (Leo) -> 7th from Moon = Gajakesari!
+    const rashi = baseRashi({
+      Ascendant: { current_sign: 12, isRetro: 'false' },
+      Sun: { current_sign: 5, house_number: 6, fullDegree: 138.85, isRetro: 'false' },
+      Moon: { current_sign: 11, house_number: 12, fullDegree: 306.46, isRetro: 'false' },
+      Mars: { current_sign: 3, house_number: 4, fullDegree: 84.57, isRetro: 'false' },
+      Mercury: { current_sign: 5, house_number: 6, fullDegree: 131.62, isRetro: 'false' },
+      Jupiter: { current_sign: 5, house_number: 6, fullDegree: 121.51, isRetro: 'false' },
+      Venus: { current_sign: 5, house_number: 6, fullDegree: 141.87, isRetro: 'false' },
+      Saturn: { current_sign: 5, house_number: 6, fullDegree: 143.06, isRetro: 'false' },
+      Rahu: { current_sign: 5, house_number: 6, fullDegree: 134.54, isRetro: 'true' },
+      Ketu: { current_sign: 11, house_number: 12, fullDegree: 314.54, isRetro: 'true' },
+    });
+
+    const { yogas, summary } = evaluateAllYogas(rashi);
+    const gk = yogas.find((y) => y.name === 'Gajakesari');
+    const kem = yogas.find((y) => y.name === 'Kemadruma');
+
+    expect(gk).toBeDefined();
+    expect(gk.status).toBe('active');
+    expect(gk.strength).toBe('moderate'); // Jupiter in house 6 (dusthana)
+    expect(kem).toBeDefined();
+    expect(kem.status).toBe('cancelled');
+    expect(kem.isEffective).toBe(false);
+    expect(kem.nature).toBe('cancelled');
+    expect(kem.cancelledBy.some((c) => /Gajakesari|Jupiter/i.test(c))).toBe(true);
+    expect(summary.cancelledCount).toBeGreaterThanOrEqual(1);
+    expect(summary.byNature.challenging || 0).toBe(0);
+  });
+
+  it('keeps Kemadruma active when no cancellation condition holds', () => {
+    // Moon in H2 (sign 2); non-Sun/nodal planets in H3, H6, H8, H9, H12 -> none in 2/12 from Moon, none in Kendra from Moon/Lagna, Ju doesn't aspect sign 2
+    const rashi = baseRashi({
+      Ascendant: { current_sign: 1, isRetro: 'false' },
+      Sun: { current_sign: 11, house_number: 11, isRetro: 'false' },
+      Moon: { current_sign: 2, house_number: 2, isRetro: 'false' },
+      Mars: { current_sign: 6, house_number: 6, isRetro: 'false' },
+      Mercury: { current_sign: 6, house_number: 6, isRetro: 'false' },
+      Jupiter: { current_sign: 12, house_number: 12, isRetro: 'false' },
+      Venus: { current_sign: 9, house_number: 9, isRetro: 'false' },
+      Saturn: { current_sign: 6, house_number: 6, isRetro: 'false' },
+      Rahu: { current_sign: 1, house_number: 1, isRetro: 'true' },
+      Ketu: { current_sign: 7, house_number: 7, isRetro: 'true' },
+    });
+    const { yogas } = evaluateAllYogas(rashi);
+    const kem = yogas.find((y) => y.name === 'Kemadruma');
+    expect(kem).toBeDefined();
+    expect(kem.status).toBe('active');
+    expect(kem.isEffective).toBe(true);
+    expect(kem.nature).toBe('challenging');
+  });
+
+  it('marks Budhaditya as weakened when Mercury is combust', () => {
+    const rashi = baseRashi({
+      Sun: { current_sign: 5, house_number: 5, fullDegree: 138.85, isRetro: 'false', isCombust: false },
+      Mercury: { current_sign: 5, house_number: 5, fullDegree: 131.62, isRetro: 'false', isCombust: true },
+    });
+    const [budh] = detectSolarYogas(rashi).filter((y) => y.name === 'Budhaditya');
+    expect(budh).toBeDefined();
+    expect(budh.strength).toBe('weakened');
+    expect(budh.modifiers[0]).toMatch(/combust/i);
+  });
+
+  it('uses exact degrees for Kala Sarpa instead of false-positive sign-only match', () => {
+    // Rahu at 134° (Leo), Ketu at 314° (Aquarius); Moon at 316° (also Aquarius, outside Rahu->Ketu arc!)
+    const rashi = baseRashi({
+      Sun: { current_sign: 5, house_number: 5, fullDegree: 138, isRetro: 'false' },
+      Moon: { current_sign: 11, house_number: 11, fullDegree: 316, isRetro: 'false' },
+      Mars: { current_sign: 6, house_number: 6, fullDegree: 160, isRetro: 'false' },
+      Mercury: { current_sign: 7, house_number: 7, fullDegree: 190, isRetro: 'false' },
+      Jupiter: { current_sign: 8, house_number: 8, fullDegree: 220, isRetro: 'false' },
+      Venus: { current_sign: 9, house_number: 9, fullDegree: 250, isRetro: 'false' },
+      Saturn: { current_sign: 10, house_number: 10, fullDegree: 280, isRetro: 'false' },
+      Rahu: { current_sign: 5, house_number: 5, fullDegree: 134, isRetro: 'true' },
+      Ketu: { current_sign: 11, house_number: 11, fullDegree: 314, isRetro: 'true' },
+    });
+    const { yogas } = evaluateAllYogas(rashi);
+    expect(yogas.some((y) => y.name === 'Kala Sarpa')).toBe(false);
+  });
+});

@@ -210,7 +210,26 @@ function detectMahapurushaYogas(rashiData, referenceData) {
   return out;
 }
 
-function detectLunarYogas(rashiData) {
+function planetDegree(rashiData, planet) {
+  const d = rashiData[planet]?.fullDegree;
+  return typeof d === 'number' && Number.isFinite(d) ? ((d % 360) + 360) % 360 : null;
+}
+
+function angularSeparationDeg(degA, degB) {
+  if (degA == null || degB == null) return null;
+  const diff = Math.abs(degA - degB);
+  return diff > 180 ? 360 - diff : diff;
+}
+
+function isPlanetCombustInRashi(rashiData, planet, orb = 14) {
+  if (typeof rashiData[planet]?.isCombust === 'boolean') {
+    return rashiData[planet].isCombust;
+  }
+  const sep = angularSeparationDeg(planetDegree(rashiData, planet), planetDegree(rashiData, 'Sun'));
+  return sep != null ? sep <= orb : false;
+}
+
+function detectLunarYogas(rashiData, aspectData, referenceData) {
   const moonSign = planetSign(rashiData, 'Moon');
   if (moonSign < 1 || moonSign > 12) return [];
   const sign2 = signFromMoon(moonSign, 2);
@@ -222,15 +241,28 @@ function detectLunarYogas(rashiData) {
 
   const out = [];
   const juSign = planetSign(rashiData, 'Jupiter');
-  if (juSign >= 1 && isKendraFromMoon(moonSign, juSign)) {
+  const juHouse = planetHouse(rashiData, 'Jupiter');
+  const hasGajakesari = juSign >= 1 && isKendraFromMoon(moonSign, juSign);
+  if (hasGajakesari) {
+    const gkModifiers = [];
+    const juDeb = referenceData?.debilitation?.Jupiter ?? 10;
+    if (juSign === juDeb) gkModifiers.push('Jupiter debilitated in Capricorn');
+    if (isDusthanaHouse(juHouse)) gkModifiers.push(`Jupiter placed in dusthana house ${juHouse}`);
+    if (isPlanetCombustInRashi(rashiData, 'Jupiter', 11)) gkModifiers.push('Jupiter combust');
+    const gkStrength =
+      gkModifiers.length >= 2 ? 'weakened' : gkModifiers.length === 1 ? 'moderate' : 'strong';
     out.push({
       name: 'Gajakesari',
       sanskritName: 'गजकेसरी',
       category: 'Lunar',
       nature: 'benefic',
       rarity: 'uncommon',
+      status: 'active',
+      isEffective: true,
+      strength: gkStrength,
+      ...(gkModifiers.length ? { modifiers: gkModifiers } : {}),
       formingPlanets: ['Moon', 'Jupiter'],
-      formingDetails: `Jupiter in a Kendra (1/4/7/10) from Moon`,
+      formingDetails: `Jupiter in a Kendra (1/4/7/10) from Moon${gkModifiers.length ? ` (${gkModifiers.join('; ')})` : ''}`,
       isPresent: true,
     });
   }
@@ -241,6 +273,8 @@ function detectLunarYogas(rashiData) {
       category: 'Lunar',
       nature: 'benefic',
       rarity: 'common',
+      status: 'active',
+      isEffective: true,
       formingPlanets: ['Moon', 'Mars'],
       formingDetails: 'Moon and Mars in the same sign',
       isPresent: true,
@@ -253,6 +287,8 @@ function detectLunarYogas(rashiData) {
       category: 'Lunar',
       nature: 'benefic',
       rarity: 'common',
+      status: 'active',
+      isEffective: true,
       formingPlanets: in2,
       formingDetails: `Planet(s) in 2nd from Moon: ${in2.join(', ')}`,
       isPresent: true,
@@ -265,6 +301,8 @@ function detectLunarYogas(rashiData) {
       category: 'Lunar',
       nature: 'benefic',
       rarity: 'common',
+      status: 'active',
+      isEffective: true,
       formingPlanets: in12,
       formingDetails: `Planet(s) in 12th from Moon: ${in12.join(', ')}`,
       isPresent: true,
@@ -277,20 +315,59 @@ function detectLunarYogas(rashiData) {
       category: 'Lunar',
       nature: 'benefic',
       rarity: 'uncommon',
+      status: 'active',
+      isEffective: true,
       formingPlanets: [...new Set([...in2, ...in12])],
       formingDetails: 'Planets in both 2nd and 12th from Moon',
       isPresent: true,
     });
   }
   if (!has2 && !has12) {
+    const cancelledBy = [];
+    const auxNonMoon = ['Mars', 'Mercury', 'Jupiter', 'Venus', 'Saturn'];
+    const kendraFromMoonPlanets = auxNonMoon.filter((p) => {
+      const ps = planetSign(rashiData, p);
+      return ps >= 1 && isKendraFromMoon(moonSign, ps) && ps !== moonSign;
+    });
+    if (hasGajakesari) {
+      cancelledBy.push('Gajakesari Yoga (Jupiter in Kendra from Moon)');
+    } else if (kendraFromMoonPlanets.length > 0) {
+      cancelledBy.push(`Planet(s) in Kendra from Moon: ${kendraFromMoonPlanets.join(', ')}`);
+    }
+
+    const conjWithMoon = auxNonMoon.filter((p) => planetSign(rashiData, p) === moonSign);
+    if (conjWithMoon.length > 0) {
+      cancelledBy.push(`Moon conjunct ${conjWithMoon.join(', ')}`);
+    }
+
+    const kendraFromLagnaPlanets = auxNonMoon.filter((p) =>
+      isKendraHouse(planetHouse(rashiData, p))
+    );
+    if (kendraFromLagnaPlanets.length > 0) {
+      cancelledBy.push(`Planet(s) in Kendra from Lagna: ${kendraFromLagnaPlanets.join(', ')}`);
+    }
+
+    if (aspectData && planetAspectsSign(aspectData, 'Jupiter', moonSign)) {
+      cancelledBy.push('Jupiter aspects Moon');
+    }
+
+    const isCancelled = cancelledBy.length > 0;
     out.push({
       name: 'Kemadruma',
       sanskritName: 'केमद्रुम',
       category: 'Lunar',
-      nature: 'challenging',
+      nature: isCancelled ? 'cancelled' : 'challenging',
       rarity: 'uncommon',
+      status: isCancelled ? 'cancelled' : 'active',
+      isEffective: !isCancelled,
+      ...(isCancelled ? { cancelledBy } : {}),
+      netEffect: isCancelled
+        ? `Kemadruma is cancelled (Kemadruma Bhanga) by ${cancelledBy.join('; ')}`
+        : 'Active Kemadruma: flanks from Moon are unoccupied without classical Kendra/benefic cancellation',
       formingPlanets: ['Moon'],
-      formingDetails: 'No planet (except Sun/Rahu/Ketu rule) in 2nd or 12th from Moon',
+      formingDetails: isCancelled
+        ? `Flanks from Moon unoccupied, but cancelled by: ${cancelledBy.join('; ')}`
+        : 'No planet (except Sun/Rahu/Ketu rule) in 2nd or 12th from Moon',
       isPresent: true,
     });
   }
@@ -301,14 +378,24 @@ function detectLunarYogas(rashiData) {
       (h) => moonSign === signFromMoon(jupSign, h)
     );
     if (moonFromJup) {
+      const moonHouse = planetHouse(rashiData, 'Moon');
+      const sakataCancelled = isKendraHouse(moonHouse);
       out.push({
         name: 'Sakata',
         sanskritName: 'शकट',
         category: 'Lunar',
-        nature: 'challenging',
+        nature: sakataCancelled ? 'cancelled' : 'challenging',
         rarity: 'uncommon',
+        status: sakataCancelled ? 'cancelled' : 'active',
+        isEffective: !sakataCancelled,
+        ...(sakataCancelled ? { cancelledBy: [`Moon in Kendra from Lagna (H${moonHouse})`] } : {}),
+        netEffect: sakataCancelled
+          ? `Sakata is cancelled (Sakata Bhanga) because Moon is in Kendra house ${moonHouse} from Lagna`
+          : 'Active Sakata: Moon in 6th/8th/12th from Jupiter without Lagna-kendra cancellation',
         formingPlanets: ['Moon', 'Jupiter'],
-        formingDetails: 'Moon in 6th, 8th, or 12th from Jupiter',
+        formingDetails: sakataCancelled
+          ? `Moon in 6th/8th/12th from Jupiter, cancelled by Moon in Lagna Kendra (H${moonHouse})`
+          : 'Moon in 6th, 8th, or 12th from Jupiter',
         isPresent: true,
       });
     }
@@ -327,14 +414,20 @@ function detectSolarYogas(rashiData) {
   const out = [];
   if (planetSign(rashiData, 'Sun') === planetSign(rashiData, 'Mercury')) {
     const strong = [1, 3, 5, 6].includes(sunSign);
+    const mercuryCombust = isPlanetCombustInRashi(rashiData, 'Mercury', 14);
+    const modifiers = mercuryCombust ? ['Mercury combust (within Sun’s orb)'] : [];
     out.push({
       name: 'Budhaditya',
       sanskritName: 'बुधादित्य',
       category: 'Solar',
       nature: 'benefic',
       rarity: 'common',
+      status: 'active',
+      isEffective: true,
+      strength: mercuryCombust ? 'weakened' : strong ? 'strong' : 'moderate',
+      ...(modifiers.length ? { modifiers } : {}),
       formingPlanets: ['Sun', 'Mercury'],
-      formingDetails: `Sun–Mercury conjunction in sign ${sunSign}${strong ? ' (Mercury-friendly sign)' : ''}`,
+      formingDetails: `Sun–Mercury conjunction in sign ${sunSign}${strong ? ' (Mercury-friendly sign)' : ''}${mercuryCombust ? ' — weakened by combustion' : ''}`,
       isPresent: true,
     });
   }
@@ -460,6 +553,32 @@ function detectDhanaYogas(rashiData, referenceData, aspectData) {
 }
 
 function detectKalaSarpa(rashiData) {
+  const rahuDeg = planetDegree(rashiData, 'Rahu');
+  const ketuDeg = planetDegree(rashiData, 'Ketu');
+  const coreDegs = CORE_PLANETS.map((p) => planetDegree(rashiData, p));
+  if (rahuDeg != null && ketuDeg != null && coreDegs.every((d) => d != null)) {
+    const inArc = (deg, startDeg, endDeg) => {
+      const span = (endDeg - startDeg + 360) % 360;
+      const offset = (deg - startDeg + 360) % 360;
+      return offset > 0 && offset < span;
+    };
+    const arcRahuToKetu = coreDegs.every((d) => inArc(d, rahuDeg, ketuDeg));
+    const arcKetuToRahu = coreDegs.every((d) => inArc(d, ketuDeg, rahuDeg));
+    if (!arcRahuToKetu && !arcKetuToRahu) return null;
+    return {
+      name: 'Kala Sarpa',
+      sanskritName: 'कालसर्प',
+      category: 'Special',
+      nature: 'challenging',
+      rarity: 'rare',
+      status: 'active',
+      isEffective: true,
+      formingPlanets: CORE_PLANETS,
+      formingDetails: 'All seven grahas lie strictly on one side of the Rahu–Ketu nodal degree axis',
+      isPresent: true,
+    };
+  }
+
   const rahu = planetSign(rashiData, 'Rahu');
   const ketu = planetSign(rashiData, 'Ketu');
   if (rahu < 1 || ketu < 1) return null;
@@ -483,6 +602,8 @@ function detectKalaSarpa(rashiData) {
     category: 'Special',
     nature: 'challenging',
     rarity: 'rare',
+    status: 'active',
+    isEffective: true,
     formingPlanets: CORE_PLANETS,
     formingDetails: 'All seven grahas lie on one side of the Rahu–Ketu axis (by sign)',
     isPresent: true,
@@ -624,13 +745,20 @@ function enrichWithDescriptions(yogas, descriptions) {
 function buildSummary(yogas) {
   const byCategory = {};
   const byNature = {};
+  let cancelledCount = 0;
   for (const y of yogas) {
     byCategory[y.category] = (byCategory[y.category] || 0) + 1;
+    if (y.status === 'cancelled' || y.isEffective === false || y.nature === 'cancelled') {
+      cancelledCount += 1;
+      continue;
+    }
     const n = y.nature || 'benefic';
     byNature[n] = (byNature[n] || 0) + 1;
   }
   return {
     totalYogas: yogas.length,
+    activeYogas: yogas.length - cancelledCount,
+    cancelledCount,
     byCategory,
     byNature,
   };
@@ -659,7 +787,7 @@ function evaluateAllYogas(rashiData, referenceData, descriptions) {
 
   const all = [
     ...detectMahapurushaYogas(rashiData, ref),
-    ...detectLunarYogas(rashiData),
+    ...detectLunarYogas(rashiData, aspectData, ref),
     ...detectSolarYogas(rashiData),
     ...detectRajaYogas(rashiData, ref, aspectData),
     ...detectSpecialYogas(rashiData, ref, aspectData),
