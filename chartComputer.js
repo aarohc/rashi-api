@@ -22,11 +22,68 @@ const RASHI_TO_NUMBER = {
   Pi: 12,
 };
 
-function calculateHouseNumber(planetLongitude, lagnaLongitude) {
+function norm360(lon) {
+  const v = Number(lon);
+  if (!Number.isFinite(v)) return 0;
+  return ((v % 360) + 360) % 360;
+}
+
+function signFromLongitude(lon) {
+  return Math.floor(norm360(lon) / 30) + 1;
+}
+
+function wholeSignHouseNumber(planetSign, ascSign) {
+  const p = Number(planetSign);
+  const a = Number(ascSign);
+  if (!(p >= 1 && p <= 12 && a >= 1 && a <= 12)) return 0;
+  return ((p - a + 12) % 12) + 1;
+}
+
+function calculateEqualHouseNumber(planetLongitude, lagnaLongitude) {
   let diff = planetLongitude - lagnaLongitude;
   if (diff < 0) diff += 360;
   const houseNumber = Math.floor(diff / 30) + 1;
   return houseNumber > 12 ? houseNumber - 12 : houseNumber;
+}
+
+/**
+ * Whole-sign house number (1-12) matching Lahiri sidereal signs.
+ */
+function calculateHouseNumber(planetLongitude, lagnaLongitude) {
+  return wholeSignHouseNumber(
+    signFromLongitude(planetLongitude),
+    signFromLongitude(lagnaLongitude)
+  );
+}
+
+function degreeFields(lon) {
+  const full = norm360(lon);
+  const fullRounded = Math.round(full * 10000) / 10000;
+  const fullDegree = fullRounded >= 360 ? 0 : fullRounded;
+  const normRounded = Math.round((fullDegree % 30) * 10000) / 10000;
+  const normDegree = normRounded >= 30 ? 0 : normRounded;
+  return { fullDegree, normDegree };
+}
+
+const COMBUSTION_ORBS = {
+  Moon: 12,
+  Mars: 17,
+  Mercury: { direct: 14, retro: 12 },
+  Jupiter: 11,
+  Venus: { direct: 10, retro: 8 },
+  Saturn: 15,
+};
+
+function computeCombustion(planetName, planetLon, sunLon, isRetro) {
+  const rule = COMBUSTION_ORBS[planetName];
+  if (!rule || !Number.isFinite(Number(planetLon)) || !Number.isFinite(Number(sunLon))) {
+    return { isCombust: false, sunSeparationDeg: null };
+  }
+  const rawDiff = Math.abs(norm360(planetLon) - norm360(sunLon));
+  const sep = rawDiff > 180 ? 360 - rawDiff : rawDiff;
+  const sunSeparationDeg = Math.round(sep * 100) / 100;
+  const orb = typeof rule === 'number' ? rule : (isRetro ? rule.retro : rule.direct);
+  return { isCombust: sep <= orb, sunSeparationDeg };
 }
 
 function calculateOuterPlanet(planetNum, normalizedDate, time, timezone) {
@@ -89,91 +146,121 @@ function computeFullRashiData(normalizedDate, time, lat, lng, timezone) {
   );
 
   const lagnaLongitude = birthChart.meta.La.longitude;
+  const ascSign = RASHI_TO_NUMBER[birthChart.meta.La.rashi] || signFromLongitude(lagnaLongitude);
+  const sunLongitude = birthChart.meta.Su.longitude;
 
   const uranusData = calculateOuterPlanet(7, normalizedDate, time, timezone);
   const neptuneData = calculateOuterPlanet(8, normalizedDate, time, timezone);
   const plutoData = calculateOuterPlanet(9, normalizedDate, time, timezone);
 
-  const nakOf = (longitude) => nakshatraFromLongitude(longitude).index;
+  const buildGrahaEntry = (name, sign, lon, isRetroBool) => {
+    const nak = nakshatraFromLongitude(lon);
+    const degs = degreeFields(lon);
+    const comb = computeCombustion(name, lon, sunLongitude, isRetroBool);
+    const resolvedSign = sign || signFromLongitude(lon);
+    return {
+      current_sign: resolvedSign,
+      house_number: wholeSignHouseNumber(resolvedSign, ascSign),
+      equalHouseNumber: calculateEqualHouseNumber(lon, lagnaLongitude),
+      fullDegree: degs.fullDegree,
+      normDegree: degs.normDegree,
+      isRetro: String(Boolean(isRetroBool)),
+      nakshatra: nak.index,
+      nakshatraName: nak.name,
+      nakshatraLord: nak.lord,
+      nakshatraPada: nak.pada,
+      isCombust: comb.isCombust,
+      sunSeparationDeg: comb.sunSeparationDeg,
+    };
+  };
+
+  const ascNak = nakshatraFromLongitude(lagnaLongitude);
+  const ascDegs = degreeFields(lagnaLongitude);
 
   const rashiData = {
     Ascendant: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.La.rashi] || 0,
+      current_sign: ascSign,
+      house_number: 1,
+      fullDegree: ascDegs.fullDegree,
+      normDegree: ascDegs.normDegree,
       isRetro: String(birthChart.meta.La.isRetrograde || false),
-      nakshatra: nakOf(lagnaLongitude),
+      nakshatra: ascNak.index,
+      nakshatraName: ascNak.name,
+      nakshatraLord: ascNak.lord,
+      nakshatraPada: ascNak.pada,
     },
-    Sun: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Su.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Su.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Su.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Su.longitude),
-    },
-    Moon: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Mo.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Mo.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Mo.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Mo.longitude),
-    },
-    Mars: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Ma.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Ma.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Ma.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Ma.longitude),
-    },
-    Mercury: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Me.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Me.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Me.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Me.longitude),
-    },
-    Jupiter: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Ju.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Ju.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Ju.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Ju.longitude),
-    },
-    Venus: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Ve.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Ve.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Ve.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Ve.longitude),
-    },
-    Saturn: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Sa.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Sa.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Sa.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Sa.longitude),
-    },
-    Rahu: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Ra.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Ra.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Ra.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Ra.longitude),
-    },
-    Ketu: {
-      current_sign: RASHI_TO_NUMBER[birthChart.meta.Ke.rashi] || 0,
-      house_number: calculateHouseNumber(birthChart.meta.Ke.longitude, lagnaLongitude),
-      isRetro: String(birthChart.meta.Ke.isRetrograde || false),
-      nakshatra: nakOf(birthChart.meta.Ke.longitude),
-    },
-    Uranus: {
-      current_sign: uranusData.current_sign,
-      house_number: calculateHouseNumber(uranusData.longitude, lagnaLongitude),
-      isRetro: uranusData.isRetro,
-      nakshatra: nakOf(uranusData.longitude),
-    },
-    Neptune: {
-      current_sign: neptuneData.current_sign,
-      house_number: calculateHouseNumber(neptuneData.longitude, lagnaLongitude),
-      isRetro: neptuneData.isRetro,
-      nakshatra: nakOf(neptuneData.longitude),
-    },
-    Pluto: {
-      current_sign: plutoData.current_sign,
-      house_number: calculateHouseNumber(plutoData.longitude, lagnaLongitude),
-      isRetro: plutoData.isRetro,
-      nakshatra: nakOf(plutoData.longitude),
-    },
+    Sun: buildGrahaEntry(
+      'Sun',
+      RASHI_TO_NUMBER[birthChart.meta.Su.rashi] || 0,
+      birthChart.meta.Su.longitude,
+      Boolean(birthChart.meta.Su.isRetrograde)
+    ),
+    Moon: buildGrahaEntry(
+      'Moon',
+      RASHI_TO_NUMBER[birthChart.meta.Mo.rashi] || 0,
+      birthChart.meta.Mo.longitude,
+      Boolean(birthChart.meta.Mo.isRetrograde)
+    ),
+    Mars: buildGrahaEntry(
+      'Mars',
+      RASHI_TO_NUMBER[birthChart.meta.Ma.rashi] || 0,
+      birthChart.meta.Ma.longitude,
+      Boolean(birthChart.meta.Ma.isRetrograde)
+    ),
+    Mercury: buildGrahaEntry(
+      'Mercury',
+      RASHI_TO_NUMBER[birthChart.meta.Me.rashi] || 0,
+      birthChart.meta.Me.longitude,
+      Boolean(birthChart.meta.Me.isRetrograde)
+    ),
+    Jupiter: buildGrahaEntry(
+      'Jupiter',
+      RASHI_TO_NUMBER[birthChart.meta.Ju.rashi] || 0,
+      birthChart.meta.Ju.longitude,
+      Boolean(birthChart.meta.Ju.isRetrograde)
+    ),
+    Venus: buildGrahaEntry(
+      'Venus',
+      RASHI_TO_NUMBER[birthChart.meta.Ve.rashi] || 0,
+      birthChart.meta.Ve.longitude,
+      Boolean(birthChart.meta.Ve.isRetrograde)
+    ),
+    Saturn: buildGrahaEntry(
+      'Saturn',
+      RASHI_TO_NUMBER[birthChart.meta.Sa.rashi] || 0,
+      birthChart.meta.Sa.longitude,
+      Boolean(birthChart.meta.Sa.isRetrograde)
+    ),
+    Rahu: buildGrahaEntry(
+      'Rahu',
+      RASHI_TO_NUMBER[birthChart.meta.Ra.rashi] || 0,
+      birthChart.meta.Ra.longitude,
+      Boolean(birthChart.meta.Ra.isRetrograde)
+    ),
+    Ketu: buildGrahaEntry(
+      'Ketu',
+      RASHI_TO_NUMBER[birthChart.meta.Ke.rashi] || 0,
+      birthChart.meta.Ke.longitude,
+      Boolean(birthChart.meta.Ke.isRetrograde)
+    ),
+    Uranus: buildGrahaEntry(
+      'Uranus',
+      uranusData.current_sign,
+      uranusData.longitude,
+      uranusData.isRetro === 'true'
+    ),
+    Neptune: buildGrahaEntry(
+      'Neptune',
+      neptuneData.current_sign,
+      neptuneData.longitude,
+      neptuneData.isRetro === 'true'
+    ),
+    Pluto: buildGrahaEntry(
+      'Pluto',
+      plutoData.current_sign,
+      plutoData.longitude,
+      plutoData.isRetro === 'true'
+    ),
   };
 
   return { birthChart, rashiData, lagnaLongitude };
@@ -182,5 +269,11 @@ function computeFullRashiData(normalizedDate, time, lat, lng, timezone) {
 module.exports = {
   computeFullRashiData,
   calculateHouseNumber,
+  calculateEqualHouseNumber,
+  wholeSignHouseNumber,
+  computeCombustion,
+  degreeFields,
+  signFromLongitude,
+  norm360,
   RASHI_TO_NUMBER,
 };
